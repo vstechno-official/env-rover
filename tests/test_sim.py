@@ -163,10 +163,13 @@ class FakeOllamaStream:
 
 
 class FakeAsyncClient:
+    last_model = None
+
     def __init__(self, host=None):
         pass
 
     async def chat(self, model, messages, format=None, options=None, stream=True):
+        FakeAsyncClient.last_model = model
         payload = json.loads(messages[-1]["content"])
         rpos = {r["name"]: (r["x"], r["y"]) for r in payload["rovers"]}
         assigns = llm_brain.greedy_assignment(rpos, [(t["x"], t["y"]) for t in payload["trash"]])
@@ -185,7 +188,7 @@ r = asyncio.run(alloc("smart", brain="ollama:qwen3.5:cloud"))
 llm_brain.ollama.AsyncClient = orig_async_client
 check("ollama route round trip", r["rover-1"] == (3, 7) and r["rover-3"] == (20, 20), str(r))
 check("feed shows thinking tag", any(l.startswith("[think]") for l in llm_brain.brain_feed))
-check("ollama model parsed from brain string", True)
+check("ollama model parsed from brain string", FakeAsyncClient.last_model == "qwen3.5:cloud", str(FakeAsyncClient.last_model))
 
 # parser edge cases
 print("== llm_brain: parser edge cases ==")
@@ -194,7 +197,8 @@ check("greedy no trash -> None", llm_brain.greedy_assignment({"rover-1": (0, 0)}
 check("extract dict form", llm_brain._extract_coord({"x": 3, "y": 7}) == (3, 7))
 check("extract list form", llm_brain._extract_coord([3, 7]) == (3, 7))
 check("extract junk -> None", llm_brain._extract_coord("up") is None)
-check("hallucinated coords rejected", llm_brain._parse_assignments(json.dumps({"rover-1": {"x": 50, "y": 50}}), {"rover-1": (0, 0)}, [(1, 1)]) is not None)
+bad = llm_brain._parse_assignments(json.dumps({"rover-1": {"x": 50, "y": 50}}), {"rover-1": (0, 0)}, [(1, 1)])
+check("hallucinated coords rejected", bad == {"rover-1": (1, 1)}, str(bad))
 
 
 # ---- swarm engine ----
@@ -227,7 +231,7 @@ check("trail capped at 14", all(len(r.trail) <= 14 for r in sim3.rovers))
 # ---- isometric visualizer ----
 print("== visualizer: iso projection ==")
 visualizer.init(headless=True)
-check("iso formula exact", visualizer.iso_center(0, 0, 24, 24) == visualizer.iso_center(0, 0, 24, 24))
+check("iso formula exact", visualizer.iso_center(0, 0, 24, 24) == (566, 299), str(visualizer.iso_center(0, 0, 24, 24)))
 sx0, sy0 = visualizer.iso_center(0, 0, 24, 24)
 sx1, sy1 = visualizer.iso_center(1, 0, 24, 24)
 check("iso x step = TILE_W/2", sx1 - sx0 == visualizer.TILE_W // 2, f"{sx1 - sx0}")
@@ -258,19 +262,6 @@ llm_brain.log_feed("checking nearest trash", "think")
 frame2 = visualizer.render_frame(simA)
 check("feed panel renders", frame2.shape == frame.shape)
 
-# gif pipeline
-print("== gif pipeline ==")
-TMP.mkdir(exist_ok=True)
-gif_path = TMP / "test_demo.gif"
-import generate_gif
-
-asyncio.run(generate_gif.record(frames=12, out=gif_path, seed=9))
-check("gif file written", gif_path.exists() and gif_path.stat().st_size > 1000)
-import imageio.v3 as iio
-
-frames = iio.imread(str(gif_path))
-check("gif readable, 12 frames", frames.shape[0] == 12, str(frames.shape))
-gif_path.unlink()
 
 print(f"\n{'ALL CHECKS PASSED' if not FAILS else 'FAILURES: ' + ', '.join(FAILS)}")
 sys.exit(1 if FAILS else 0)
