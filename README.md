@@ -2,7 +2,7 @@
 
 # env-rover
 
-three autonomous rovers, one dirty grid, zero humans needed. this is the simulation backend for a swarm of trash-collecting rovers ? the kind that will one day roll down real roads scooping up the plastic nobody should have to pick up by hand.
+many autonomous rovers, one dirty grid, zero humans needed. this is the simulation backend for a swarm of trash-collecting rovers ? the kind that will one day roll down real roads scooping up the plastic nobody should have to pick up by hand.
 
 the whole thing runs on a split brain:
 
